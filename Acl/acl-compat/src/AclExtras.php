@@ -464,6 +464,7 @@ class AclExtras
         }
         $actions = array_diff($methods, $baseMethods);
         $actions = array_diff($actions, $excludes);
+        $actions = $this->_withoutNonActions($namespace, $actions);
         foreach ($actions as $key => $action) {
             if (strpos($action, '_', 0) === 0) {
                 continue;
@@ -484,6 +485,34 @@ class AclExtras
         }
 
         return true;
+    }
+
+    /**
+     * Drop the public methods the application declares are not actions.
+     *
+     * `Acl.nonActionMethods` may hold a callable `(string $controllerClass, string $method): bool`.
+     * A method it answers true for gets no ACO node, and a sync run treats it like a removed
+     * method. Unset or not callable: every method is kept, as before. A filter that throws
+     * keeps the method it was asked about, so a broken filter never hides a real action.
+     *
+     * @param string $controllerClass Fully qualified controller class name.
+     * @param array<int|string, string> $actions Candidate action names.
+     * @return array<int|string, string>
+     */
+    protected function _withoutNonActions(string $controllerClass, array $actions): array
+    {
+        $filter = Configure::read('Acl.nonActionMethods');
+        if (!is_callable($filter)) {
+            return $actions;
+        }
+
+        return array_filter($actions, function ($action) use ($filter, $controllerClass) {
+            try {
+                return !$filter($controllerClass, (string)$action);
+            } catch (\Throwable $exception) {
+                return true;
+            }
+        });
     }
 
     /**
