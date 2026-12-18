@@ -84,16 +84,17 @@ if (!$tableBody && isset($displayFields)) :
             endif;
             $actions = $this->Html->div('item-actions', implode(' ', $actions));
             $row = [];
-            foreach ($displayFields as $key => $val) :
-                extract($val);
-                if (!is_int($key)) {
-                    $val = $key;
+            foreach ($displayFields as $key => $definition) :
+                $name = is_int($key) ? $definition['val'] : $key;
+                if (strpos($name, '.') === false) {
+                    $name = $modelClass . '.' . $name;
                 }
-                if (strpos($val, '.') === false) {
-                    $val = $modelClass . '.' . $val;
-                }
-                list($model, $field) = pluginSplit($val);
-                $row[] = $this->Layout->displayField($item, $model, $field, compact('type', 'url', 'options'));
+                list($model, $field) = pluginSplit($name);
+                $row[] = $this->Layout->displayField($item, $model, $field, [
+                    'type' => $definition['type'] ?? 'text',
+                    'url' => $definition['url'] ?? [],
+                    'options' => $definition['options'] ?? [],
+                ]);
             endforeach;
             $row[] = $actions;
             $rows[] = $row;
