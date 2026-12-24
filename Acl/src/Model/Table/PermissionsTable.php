@@ -79,8 +79,8 @@ class PermissionsTable extends \Acl\Model\Table\PermissionsTable
     /**
      * Flips one role's permission on one ACO, as the toggle on the permissions screen does
      *
-     * allow() finds its node by the ACO's lft/rght path, so on a damaged ACO
-     * (AcosTable::damagedIds()) it would write on another action, or on none: refused there.
+     * allow() finds its node by a path, so on a damaged ACO it would write on another action, or on
+     * none: refused where AcosTable::togglePath() has no path for it.
      *
      * @param int $acoId ACO id
      * @param array $aro ARO reference with `model` and `foreign_key`
@@ -89,14 +89,13 @@ class PermissionsTable extends \Acl\Model\Table\PermissionsTable
     public function togglePermission(int $acoId, array $aro): array
     {
         $result = ['damaged' => false, 'success' => false, 'permitted' => false];
-        $acos = $this->_croogoAcos();
-        if ($acos->damagedIds([$acoId])) {
+        $path = $this->_croogoAcos()->togglePath($acoId);
+        if ($path === null) {
             $result['damaged'] = true;
 
             return $result;
         }
 
-        $path = join('/', collection($acos->find('path', for: $acoId))->extract('alias')->toArray());
         $result['permitted'] = !$this->check($aro, $path);
         $result['success'] = $this->allow($aro, $path, '*', $result['permitted'] ? 1 : -1);
 
@@ -104,7 +103,7 @@ class PermissionsTable extends \Acl\Model\Table\PermissionsTable
     }
 
     /**
-     * Croogo's AcosTable: the `Acos` association targets the plain Acl one, without damagedIds()
+     * Croogo's AcosTable: the `Acos` association targets the plain Acl one, without these path methods
      *
      * @return \Croogo\Acl\Model\Table\AcosTable
      */

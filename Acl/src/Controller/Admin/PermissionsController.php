@@ -197,6 +197,9 @@ class PermissionsController extends AppController
             $cacheName = 'permissions_aco_' . $aco->parent_id;
             Cache::delete($cacheName, 'permissions');
             Cache::delete('permissions_public', 'permissions');
+        } elseif ($damaged) {
+            // the screen offered this toggle from a level cached before the damage
+            Cache::clearGroup('acl', 'permissions');
         }
 
         $this->viewBuilder()->enableAutoLayout(false);

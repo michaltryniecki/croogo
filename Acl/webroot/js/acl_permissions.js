@@ -130,6 +130,11 @@ AclPermissions.tableToggle = function() {
     return $('#permissions-search').attr('data-damaged') || '';
   };
 
+  // the row's spinner is its own icon, not the damage marker beside it
+  var rowIcon = function($el) {
+    return $el.find('i:not(.text-warning)');
+  };
+
   // create table rows from json
   var renderPermissions = function(data, textStatus) {
     var $el = $(this);
@@ -145,7 +150,8 @@ AclPermissions.tableToggle = function() {
         var classes = children > 0 ? 'controller perm-expand' : '';
         classes += " level-" + data.level;
         var marker = '';
-        if (aco['damaged']) {
+        // the Actions screen has no toggles, so nothing there to explain
+        if (aco['damaged'] && Croogo.params.controller == 'Permissions') {
           marker = ' <i class="text-warning fa fa-exclamation-triangle" title="' + _.escape(damagedText()) + '"></i>';
         }
         text += AclPermissions.templates.controllerCell({
@@ -173,7 +179,7 @@ AclPermissions.tableToggle = function() {
     }
     var $row = $el.parents('tr');
     $(rows).insertAfter($row);
-    $el.find('i').removeClass(spinnerClass);
+    rowIcon($el).removeClass(spinnerClass);
   };
 
   // create table cells for role permissions
@@ -217,7 +223,7 @@ AclPermissions.tableToggle = function() {
     var level = $el.data('level');
     var spinnerClass = Admin.spinnerClass();
 
-    $el.find('i').addClass(spinnerClass);
+    rowIcon($el).addClass(spinnerClass);
     if ($el.hasClass('perm-expand')) {
       $el.removeClass('perm-expand').addClass('perm-collapse');
     } else {
@@ -231,8 +237,8 @@ AclPermissions.tableToggle = function() {
         });
         $('tr[data-parent_id=' + childId + ']').remove();
       }).remove();
-      $el.removeClass('perm-collapse').addClass('perm-expand')
-        .find('i').removeClass(spinnerClass);
+      $el.removeClass('perm-collapse').addClass('perm-expand');
+      rowIcon($el).removeClass(spinnerClass);
       return;
     }
 
