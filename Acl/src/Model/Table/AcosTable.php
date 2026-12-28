@@ -2,6 +2,7 @@
 
 namespace Croogo\Acl\Model\Table;
 
+use Cake\Datasource\Exception\RecordNotFoundException;
 use Cake\ORM\TableRegistry;
 use Cake\Utility\Hash;
 
@@ -185,13 +186,7 @@ class AcosTable extends \Acl\Model\Table\AcosTable
             return $found;
         }
 
-        $nodes = $this->find()
-            ->select(['id', 'parent_id', 'alias', 'lft', 'rght'])
-            ->orderByAsc('lft')
-            ->disableHydration()
-            ->all()
-            ->indexBy('id')
-            ->toArray();
+        $nodes = $this->_treeNodes();
         $parents = array_flip(array_filter(array_column($nodes, 'parent_id')));
 
         foreach ($nodes as $id => $node) {
@@ -218,9 +213,83 @@ class AcosTable extends \Acl\Model\Table\AcosTable
     }
 
     /**
+     * The given ACOs whose lft/rght path is not their parent_id path
+     *
+     * The test behind searchLeaves()' `damaged`, shared with the tree view and with togglePath(),
+     * which must refuse whatever the screen hides.
+     *
+     * @param array<int|string> $ids ACO ids
+     * @return list<int> The damaged ones; an id with no row is left out
+     */
+    public function damagedIds(array $ids): array
+    {
+        if (!$ids) {
+            return [];
+        }
+        $nodes = $this->_treeNodes();
+        $damaged = [];
+        foreach ($ids as $id) {
+            $id = (int)$id;
+            if (isset($nodes[$id]) && !$this->_isNestedSetPath($id, $nodes, $this->_aliasPath($id, $nodes))) {
+                $damaged[] = $id;
+            }
+        }
+
+        return $damaged;
+    }
+
+    /**
+     * The alias path a permission toggle may write through, or null where it would reach another ACO
+     *
+     * The path comes from the same read of the tree as the damage test. A second read by lft/rght could
+     * land on a node that another request has moved in between; the alias path names this ACO either way.
+     *
+     * @param int $id ACO id
+     * @return string|null
+     * @throws \Cake\Datasource\Exception\RecordNotFoundException When there is no such ACO
+     */
+    public function togglePath(int $id): ?string
+    {
+        $nodes = $this->_treeNodes();
+        if (!isset($nodes[$id])) {
+            throw new RecordNotFoundException(sprintf('Record not found in table `%s`.', $this->getTable()));
+        }
+        $path = $this->_aliasPath($id, $nodes);
+        if (!$this->_isNestedSetPath($id, $nodes, $path)) {
+            return null;
+        }
+
+        // node() looks the first segment up by alias alone, so the path of a second root may name a node below
+        // another one. A duplicate sibling has the same path: check() reads both, so the toggle acts on either.
+        $found = $this->node($path);
+        $foundId = $found ? $found->first()->id : 0;
+        $same = isset($nodes[$foundId])
+            && mb_strtolower($this->_aliasPath($foundId, $nodes)) === mb_strtolower($path);
+
+        return $same ? $path : null;
+    }
+
+    /**
+     * All ACO rows with what both paths need, keyed by id in lft order
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    protected function _treeNodes(): array
+    {
+        return $this->find()
+            ->select(['id', 'parent_id', 'alias', 'lft', 'rght'])
+            ->orderByAsc('lft')
+            ->disableHydration()
+            ->all()
+            ->indexBy('id')
+            ->toArray();
+    }
+
+    /**
      * Whether TreeBehavior::findPath() (lft/rght ancestry, ordered by lft) yields $path
      *
      * A tie in lft leaves the database order, and so that path, undefined: it counts as a mismatch.
+     * So does a path that does not start at a root, because a parent row is missing.
      *
      * @param int $id ACO id
      * @param array $nodes ACO rows keyed by id, with alias, lft and rght
@@ -246,12 +315,13 @@ class AcosTable extends \Acl\Model\Table\AcosTable
                 if (isset($ancestors[$candidate['lft']])) {
                     return false;
                 }
-                $ancestors[$candidate['lft']] = $candidate['alias'];
+                $ancestors[$candidate['lft']] = $candidate;
             }
         }
         ksort($ancestors);
 
-        return implode('/', $ancestors) === $path;
+        return reset($ancestors)['parent_id'] === null
+            && implode('/', array_column($ancestors, 'alias')) === $path;
     }
 
     /**
