@@ -94,7 +94,7 @@ class UsersTable extends CroogoTable
     public function register(User $user, array $data)
     {
         $user = $this->patchEntity($user, $data, [
-            'fieldList' => [
+            'fields' => [
                 'username',
                 'website',
                 'name',

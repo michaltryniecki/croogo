@@ -82,7 +82,6 @@ class UsersController extends AppController
         return parent::implementedEvents() + [
             'Controller.Users.beforeAdminLogin' => 'onBeforeAdminLogin',
             'Controller.Users.adminLoginFailure' => 'onAdminLoginFailure',
-            'Croogo.beforeSetupAdminData' => 'beforeSetupAdminData',
             'Crud.beforePaginate' => 'beforePaginate',
             'Crud.beforeLookup' => 'beforeLookup',
             'Crud.beforeRedirect' => 'beforeCrudRedirect',
@@ -111,11 +110,6 @@ class UsersController extends AppController
                     ->find('list');
             }
         });
-    }
-
-    public function beforeSetupAdminData(): void
-    {
-        $this->Auth->allow('resetPassword');
     }
 
     /**
@@ -215,6 +209,10 @@ class UsersController extends AppController
     /**
      * Admin reset password
      *
+     * Sets the password of ANY account by id, so it must stay behind the login and the
+     * permission check: never add it to Auth->allow(). Users who forgot their password
+     * go through forgot() and reset(), which require the key sent by email.
+     *
      * @param int $id
      * @return \Cake\Http\Response|void
      * @access public
@@ -224,7 +222,12 @@ class UsersController extends AppController
         $user = $this->Users->get($id);
 
         if ($this->getRequest()->is('put')) {
-            $user = $this->Users->patchEntity($user, $this->getRequest()->getData());
+            $user = $this->Users->patchEntity($user, $this->getRequest()->getData(), [
+                'fields' => [
+                    'password',
+                    'verify_password',
+                ],
+            ]);
 
             if ($this->Users->save($user)) {
                 $this->Flash->success(__d('croogo', 'Password has been reset.'));
