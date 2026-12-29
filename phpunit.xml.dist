@@ -50,6 +50,10 @@
                  kod 2.x. -->
             <directory>./Acl/tests/TestCase/Model/Behavior</directory>
         </testsuite>
+        <testsuite name="Users">
+            <!-- Tylko nowe testy; UsersControllerTest i RolesControllerTest to nieportowany kod 2.x. -->
+            <directory>./Users/tests/TestCase/Security</directory>
+        </testsuite>
         <testsuite name="FileManager">
             <!-- Tylko nowe testy (foldery załączników); stare testy FileManagera
                  to nieportowany kod 2.x. -->

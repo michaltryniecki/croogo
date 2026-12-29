@@ -12,7 +12,6 @@ use Cake\Http\ServerRequest;
 use Cake\Log\Log;
 use Cake\Http\ServerRequest as Request;
 use Cake\ORM\TableRegistry;
-use Cake\Utility\Inflector;
 
 /**
  * An authentication adapter for AuthComponent. Provides similar functionality
@@ -81,39 +80,6 @@ class AclCachedAuthorize extends BaseAuthorize
         }
 
         return $user['role_id'] == $this->_adminRole;
-    }
-
-    /**
-     * Get the action path for a given request.
-     *
-     * @see BaseAuthorize::action()
-     */
-    public function action(ServerRequest $request, $path = '/:plugin/:prefix/:controller/:action')
-    {
-        $apiPath = Configure::read('Croogo.Api.path');
-        if (!$request->is('api')) {
-            return parent::action($request, $path);
-        }
-
-        $api = isset($request['api']) ? $apiPath : null;
-        if (isset($request['prefix'])) {
-            $prefix = $request['prefix'];
-            $action = str_replace($request['prefix'] . '_', '', $request['action']);
-        } else {
-            $prefix = null;
-            $action = $request['action'];
-        }
-        $plugin = empty($request['plugin']) ? null : str_replace('/', '\\', Inflector::camelize($request['plugin']));
-        $controller = Inflector::camelize($request['controller']);
-
-        $path = str_replace(
-            [$apiPath, ':prefix', ':plugin', ':controller', ':action'],
-            [$api, $prefix, $plugin, $controller, $action],
-            $this->getConfig('actionPath') . $path
-        );
-        $path = str_replace('//', '/', $path);
-
-        return trim($path, '/');
     }
 
     /**
