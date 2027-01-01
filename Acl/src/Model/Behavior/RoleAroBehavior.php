@@ -3,11 +3,13 @@
 namespace Croogo\Acl\Model\Behavior;
 
 use Cake\Cache\Cache;
+use Cake\Datasource\EntityInterface;
 use Cake\Event\Event;
+use Cake\Event\EventInterface;
 use Cake\ORM\Behavior;
 use Cake\ORM\Entity;
 use Cake\ORM\Query;
-use Cake\Utility\Hash;
+use Cake\ORM\RulesChecker;
 use Cake\Utility\Text;
 
 /**
@@ -77,7 +79,7 @@ class RoleAroBehavior extends Behavior
                 Text::slug($entity->alias)
             );
         }
-        if (!empty($entity->parent_id)) {
+        if ($entity->isDirty('parent_id') && !empty($entity->parent_id)) {
             // parent_id is a role id, the tree needs the id of that role's ARO.
             // The two only coincide while roles and aros were filled in lockstep.
             $parentAro = $model->getBehavior('Acl')->node([
@@ -91,29 +93,64 @@ class RoleAroBehavior extends Behavior
     }
 
     /**
+     * buildRules
+     *
+     * A parent role that allowedParents() does not offer is a validation error.
+     *
+     * @param \Cake\Event\EventInterface $event Model.buildRules
+     * @param \Cake\ORM\RulesChecker $rules Rules of the Roles table
+     * @return void
+     */
+    public function buildRules(EventInterface $event, RulesChecker $rules): void
+    {
+        $rules->add(
+            function (EntityInterface $entity): bool {
+                $parentId = $entity->has('parent_id') ? $entity->get('parent_id') : null;
+                if (!$entity->isDirty('parent_id') || $parentId === null || $parentId === '') {
+                    return true;
+                }
+
+                return is_scalar($parentId)
+                    && array_key_exists((string)$parentId, $this->allowedParents($entity->get('id')));
+            },
+            'allowedParentRole',
+            [
+                'errorField' => 'parent_id',
+                'message' => __d('croogo', 'This role cannot be the parent role'),
+            ]
+        );
+    }
+
+    /**
      * findRoleHierarchy
      *
-     * binds Aro model so that it gets retrieved during admin_[edit|add].
+     * Adds the place of each role in the ARO tree: lft and rght of its node, and the parent
+     * role's id as parent_id (null when the node has no parent or the parent is not a role).
+     * Ordered like AclNodesTable::node(), so a role with several nodes reports the one a save uses.
      */
     public function findRoleHierarchy(\Cake\ORM\Query\SelectQuery $query, array $options)
     {
         $alias = $this->_table->getAlias();
-        $primaryKey = $this->_table->getPrimaryKey();
-        $this->_table->hasOne('ParentAro', [
-            'className' => 'Aros',
-            'bindingKey' => 'id',
-            'foreignKey' => 'foreign_key',
-            'conditions' => [
-                'model' => $alias,
-            ],
-        ]);
+        if (!$this->_table->hasAssociation('ParentAro')) {
+            $this->_table->hasOne('ParentAro', [
+                'className' => 'Aros',
+                'bindingKey' => 'id',
+                'foreignKey' => 'foreign_key',
+                'conditions' => [
+                    'ParentAro.model' => $alias,
+                ],
+            ]);
+        }
 
         $query
             ->contain('ParentAro')
+            ->orderBy(['ParentAro.lft' => 'DESC'])
             ->formatResults(function ($resultSet) {
+                $roleIds = $this->roleIdsByAro();
                 foreach ($resultSet as $result) {
                     if ($result->parent_aro) {
-                        $result->parent_id = $result->parent_aro->parent_id;
+                        $parentAroId = $result->parent_aro->parent_id;
+                        $result->parent_id = $parentAroId === null ? null : ($roleIds[$parentAroId] ?? null);
                         $result->lft = $result->parent_aro->lft;
                         $result->rght = $result->parent_aro->rght;
                         $result->setDirty('parent_id', false);
@@ -127,6 +164,30 @@ class RoleAroBehavior extends Behavior
             });
 
         return $query;
+    }
+
+    /**
+     * Role ids indexed by the id of their ARO node
+     *
+     * @return array<int, int>
+     */
+    protected function roleIdsByAro(): array
+    {
+        return $this->roleAros()->all()->combine('id', 'foreign_key')->toArray();
+    }
+
+    /**
+     * ARO nodes of the roles
+     *
+     * @return \Cake\ORM\Query\SelectQuery
+     */
+    protected function roleAros(): \Cake\ORM\Query\SelectQuery
+    {
+        $aros = $this->_table->getAssociation('Aro')->getTarget();
+
+        return $aros->find()
+            ->select(['id', 'foreign_key', 'lft', 'rght'])
+            ->where([$aros->aliasField('model') => $this->_table->getAlias()]);
     }
 
     /**
@@ -146,8 +207,10 @@ class RoleAroBehavior extends Behavior
     /**
      * Retrieve a list of allowed parent roles
      *
-     * @paraam integer $roleId
-     * @param int $id Role id
+     * Leaves out superadmin, the role itself, its descendants in the ARO tree and roles
+     * without an ARO node.
+     *
+     * @param int|null $id Role id, null for a new role
      * @return array list of allowable parent roles in 'list' format
      */
     public function allowedParents($id = null)
@@ -156,17 +219,27 @@ class RoleAroBehavior extends Behavior
             $this->_table->addBehavior('Croogo/Core.Aliasable');
         }
         $aliasable = $this->_table->getBehavior('Aliasable');
-        if ($id == $aliasable->byAlias('public')) {
+        if ($id !== null && $id == $aliasable->byAlias('public')) {
             return [];
         }
-        $adminRoleId = $aliasable->byAlias('superadmin');
-        $excludes = Hash::filter(array_values([$adminRoleId, $id]));
-        $conditions = [
-            'NOT' => [$this->_table->aliasField('id') . ' IN' => $excludes],
-        ];
+
+        $nodes = $this->roleAros()->all()->toList();
+        $own = array_filter($nodes, fn ($node) => $id !== null && $node->foreign_key == $id);
+        $excluded = [(int)$aliasable->byAlias('superadmin')];
+        foreach ($nodes as $node) {
+            foreach ($own as $ownNode) {
+                if ($node->lft >= $ownNode->lft && $node->rght <= $ownNode->rght) {
+                    $excluded[] = $node->foreign_key;
+                }
+            }
+        }
+        $allowed = array_diff(array_column($nodes, 'foreign_key'), $excluded);
+        if (!$allowed) {
+            return [];
+        }
 
         return $this->_table->find('list')
-            ->where($conditions)
+            ->where([$this->_table->aliasField('id') . ' IN' => array_values(array_unique($allowed))])
             ->toArray();
     }
 

@@ -25,6 +25,9 @@ class RolesController extends AppController
         $this->Crud->setConfig('actions.index', [
             'displayFields' => $this->Roles->displayFields()
         ]);
+        $this->Crud->setConfig('actions.edit', [
+            'findMethod' => 'roleHierarchy',
+        ]);
     }
 
     public function implementedEvents(): array
