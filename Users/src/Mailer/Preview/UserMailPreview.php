@@ -9,8 +9,7 @@ class UserMailPreview extends MailPreview
 
     public function resetPassword()
     {
-        $this->loadModel('Croogo/Users.Users');
-        $user = $this->Users->get(1);
+        $user = $this->fetchTable('Croogo/Users.Users')->get(1);
         if (empty($user->email)) {
             $user->email = 'test@example.org';
             $user->clean();
@@ -22,8 +21,7 @@ class UserMailPreview extends MailPreview
 
     public function registrationActivation()
     {
-        $this->loadModel('Croogo/Users.Users');
-        $user = $this->Users->get(1);
+        $user = $this->fetchTable('Croogo/Users.Users')->get(1);
         if (empty($user->email)) {
             $user->email = 'test@example.org';
             $user->clean();
