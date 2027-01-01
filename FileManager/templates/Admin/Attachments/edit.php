@@ -41,7 +41,7 @@ $this->append('tab-content');
 
         echo $this->Form->input('file_url', [
             'label' => __d('croogo', 'File URL'),
-            'value' => $this->Url->build($attachment->asset->path, true),
+            'value' => $this->Url->build($attachment->asset->path, ['fullBase' => true]),
             'readonly' => 'readonly']);
 
         echo $this->Form->input('file_type', [

@@ -69,7 +69,7 @@ class UsersController extends AppController
 
         $this->_setupPrg();
 
-        $this->Auth->allow(['register', 'forgot', 'reset']);
+        $this->Auth->allow(['forgot', 'reset']);
     }
 
     /**
@@ -473,43 +473,6 @@ class UsersController extends AppController
     protected function _getSenderEmail()
     {
         return 'croogo@' . preg_replace('#^www\.#', '', strtolower($_SERVER['SERVER_NAME']));
-    }
-
-    /**
-     * Register
-     *
-     * @return \Cake\Http\Response|void
-     * @access public
-     */
-    public function register()
-    {
-        if ($this->Auth->user('id')) {
-            if (!$this->getRequest()->getSession()->check('Flash.auth') &&
-                !$this->getRequest()->getSession()->check('Flash.flash')
-            ) {
-                $this->Flash->error(__d('croogo', 'You are already logged in'));
-            }
-
-            return $this->redirect($this->referer());
-        }
-        $user = $this->Users->newEntity();
-
-        $this->set('user', $user);
-
-        if (!$this->getRequest()->is('post')) {
-            return;
-        }
-
-        $user = $this->Users->register($user, $this->getRequest()->getData());
-        if (!$user) {
-            $this->Flash->error(__d('croogo', 'The User could not be saved. Please, try again.'));
-
-            return;
-        }
-
-        $this->Flash->success(__d('croogo', 'You have successfully registered an account. An email has been sent with further instructions.'));
-
-        return $this->redirect(['action' => 'login']);
     }
 
     /**
